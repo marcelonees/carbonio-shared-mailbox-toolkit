@@ -1,30 +1,22 @@
 #!/bin/bash
-# Adaptado para Carbonio - subzim_carbonio.sh
-# Uso: ./subzim_carbonio.sh <conta_origem> <conta_destino>
-
-CARBONIO_CMD="/opt/zextras/bin/carbonio"
+# Adaptado para Carbonio - subzim (usando zmmailbox)
 
 CONTA_ORIGEM="$1"
 CONTA_DESTINO="$2"
 
 if [[ -z "$CONTA_ORIGEM" || -z "$CONTA_DESTINO" ]]; then
-    echo "Uso: $0 <conta_origem@dominio.com> <conta_destino@dominio.com>"
+    echo "Uso: subzim <conta_origem@dominio.com> <conta_destino@dominio.com>"
     exit 1
 fi
 
 echo "Compartilhando a caixa inteira de $CONTA_ORIGEM com $CONTA_DESTINO no Carbonio..."
 
-# Conceder permissão SendAs (enviar como)
+# Conceder permissão SendAs
 echo "-> Concedendo permissão SendAs..."
-sudo -u zextras $CARBONIO_CMD prov ma $CONTA_DESTINO +zimbraAllowFromAddress $CONTA_ORIGEM
+sudo -u zextras /opt/zextras/bin/zmprov ma "$CONTA_DESTINO" +zimbraAllowFromAddress "$CONTA_ORIGEM"
 
-# Compartilhar a pasta raiz (/) com direitos rwixd
-echo "-> Compartilhando a pasta raiz com direitos rwixd..."
-sudo -u zextras $CARBONIO_CMD mailbox shareFolder grant \
-    --account $CONTA_ORIGEM \
-    --grantee $CONTA_DESTINO \
-    --granteeType usr \
-    --path '/' \
-    --rights 'rwixd'
+# Compartilhar a pasta raiz com direitos rwixd
+echo "-> Compartilhando a pasta raiz..."
+sudo -u zextras /opt/zextras/bin/zmmailbox -z -m "$CONTA_ORIGEM" modifyFolderGrant / account "$CONTA_DESTINO" rwixd
 
 echo "Compartilhamento concluído!"

@@ -1,13 +1,10 @@
 #!/bin/bash
-# Adaptado para Carbonio - unsubzim_carbonio.sh
-
-CARBONIO_CMD="/opt/zextras/bin/carbonio"
 
 CONTA_ORIGEM="$1"
 CONTA_DESTINO="$2"
 
 if [[ -z "$CONTA_ORIGEM" || -z "$CONTA_DESTINO" ]]; then
-    echo "Uso: $0 <conta_origem@dominio.com> <conta_destino@dominio.com>"
+    echo "Uso: unsubzim <conta_origem@dominio.com> <conta_destino@dominio.com>"
     exit 1
 fi
 
@@ -15,14 +12,10 @@ echo "Revogando compartilhamento de $CONTA_ORIGEM para $CONTA_DESTINO..."
 
 # Revogar permissão SendAs
 echo "-> Revogando permissão SendAs..."
-sudo -u zextras $CARBONIO_CMD prov ma $CONTA_DESTINO -zimbraAllowFromAddress $CONTA_ORIGEM
+sudo -u zextras /opt/zextras/bin/zmprov ma "$CONTA_DESTINO" -zimbraAllowFromAddress "$CONTA_ORIGEM"
 
-# Revogar o compartilhamento da pasta raiz
+# Revogar compartilhamento da pasta raiz
 echo "-> Revogando compartilhamento da pasta / ..."
-sudo -u zextras $CARBONIO_CMD mailbox shareFolder revoke \
-    --account $CONTA_ORIGEM \
-    --grantee $CONTA_DESTINO \
-    --granteeType usr \
-    --path '/'
+sudo -u zextras /opt/zextras/bin/zmmailbox -z -m "$CONTA_ORIGEM" modifyFolderGrant / account "$CONTA_DESTINO" none
 
 echo "Revogação concluída!"
