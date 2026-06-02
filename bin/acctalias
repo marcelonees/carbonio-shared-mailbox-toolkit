@@ -1,31 +1,32 @@
 #!/bin/bash
+# Adaptado para Carbonio - acctalias_carbonio.sh
+# Uso: ./acctalias_carbonio.sh [filtro]
 
-# Copyright (C) 2014-2018  Barry de Graaff
-# 
-# Bugs and feedback: https://github.com/Zimbra-Community/shared-mailbox-toolkit/issues
-# 
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 2 of the License, or
-# (at your option) any later version.
-# 
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-# 
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see http://www.gnu.org/licenses/.
+# Copyright (C) 2014-2018 Barry de Graaff
+# Adaptado para Carbonio por migração Zimbra->Carbonio
 
-WHO=`whoami`
-if [ $WHO != "zimbra" ]
-then
-echo
-echo "Execute this scipt as user zimbra (\"su - zimbra\")"
-echo
-exit 1
+CARBONIO_CMD="/opt/zextras/bin/carbonio"
+
+# Verificar se está executando como root (para poder usar sudo)
+if [[ $EUID -ne 0 ]]; then
+   echo
+   echo "Execute este script como root (use \"sudo\")"
+   echo "Ou execute manualmente: sudo -u zextras $CARBONIO_CMD prov -l gaa | sort"
+   echo
+   exit 1
 fi
 
-# show a list of accounts auto-completion (or something else)
+echo "=== Listando contas do Carbonio ==="
+echo
 
-/opt/zimbra/bin/zmprov -l gaa $1 | sort
+# show a list of accounts with optional filter
+if [[ -z "$1" ]]; then
+    # Lista todas as contas
+    sudo -u zextras $CARBONIO_CMD prov -l gaa | sort
+else
+    # Lista contas que contém o filtro
+    sudo -u zextras $CARBONIO_CMD prov -l gaa | grep -i "$1" | sort
+fi
+
+echo
+echo "=== Total: $(sudo -u zextras $CARBONIO_CMD prov -l gaa | wc -l) contas ==="

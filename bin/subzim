@@ -1,112 +1,30 @@
 #!/bin/bash
+# Adaptado para Carbonio - subzim_carbonio.sh
+# Uso: ./subzim_carbonio.sh <conta_origem> <conta_destino>
 
-# Copyright (C) 2014-2018  Barry de Graaff
-# 
-# Bugs and feedback: https://github.com/Zimbra-Community/shared-mailbox-toolkit/issues
-# 
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 2 of the License, or
-# (at your option) any later version.
-# 
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-# 
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see http://www.gnu.org/licenses/.
+CARBONIO_CMD="/opt/zextras/bin/carbonio"
 
-WHO=`whoami`
-if [ $WHO != "zimbra" ]
-then
-echo
-echo "Execute this scipt as user zimbra (\"su - zimbra\")"
-echo
-exit 1
+CONTA_ORIGEM="$1"
+CONTA_DESTINO="$2"
+
+if [[ -z "$CONTA_ORIGEM" || -z "$CONTA_DESTINO" ]]; then
+    echo "Uso: $0 <conta_origem@dominio.com> <conta_destino@dominio.com>"
+    exit 1
 fi
 
-if [ $# -ne 2 ] && [ $# -ne 3 ] && [ $# -ne 4 ]
-then
-echo ""
-echo "Subzim shares an entire mailbox with another mailbox (root share)."
-echo "Basic usage: subzim employee@example.com salesdept@example.com"
-echo ""
-echo "Optional 3rd parameter:"
-echo "To skip configuring sendAs (persona and filter) set 3rd param to: N"
-echo "Default: sendAs, persona and filter are created"
-echo ""
-echo "Optional 4th parameter:"
-echo "Specify share permissions like: r, rw, rwix, rwixd, rwixda, none"
-echo "See: https://wiki.zimbra.com/wiki/Zmmailbox#Permissions_.28modifyFolderGrant.29"
-echo "Default: rwixd"
-echo ""
-echo "To create a read-only share without sendAs rights:"
-echo "subzim employee@example.com salesdept@example.com N r"
-echo ""
-exit 1
-fi
+echo "Compartilhando a caixa inteira de $CONTA_ORIGEM com $CONTA_DESTINO no Carbonio..."
 
-SUBSCRIBER=$1
-MAILBOX=$2
-DO_PERSONAS=$3
-PERMISSIONS=$4
-PERSONA="${MAILBOX}.persona"
+# Conceder permissão SendAs (enviar como)
+echo "-> Concedendo permissão SendAs..."
+sudo -u zextras $CARBONIO_CMD prov ma $CONTA_DESTINO +zimbraAllowFromAddress $CONTA_ORIGEM
 
-if [ "$PERMISSIONS" == "r" ] || 
-[ "$PERMISSIONS" == "rw" ] ||
-[ "$PERMISSIONS" == "rwix" ] ||
-[ "$PERMISSIONS" == "rwixd" ] ||
-[ "$PERMISSIONS" == "rwixda" ] ||
-[ "$PERMISSIONS" == "none" ]
-then
-echo "Setting the permissions: $PERMISSIONS" 
-else
-PERMISSIONS="rwixd"
-echo "Setting the default permissions: $PERMISSIONS" 
-fi
+# Compartilhar a pasta raiz (/) com direitos rwixd
+echo "-> Compartilhando a pasta raiz com direitos rwixd..."
+sudo -u zextras $CARBONIO_CMD mailbox shareFolder grant \
+    --account $CONTA_ORIGEM \
+    --grantee $CONTA_DESTINO \
+    --granteeType usr \
+    --path '/' \
+    --rights 'rwixd'
 
-# zmprov instructions on subscriber account
-PROFFILE="$(mktemp /tmp/subzim-prof.XXXXXXXX.txt)"
-# Sharer's instructions
-BOXMFILE="$(mktemp /tmp/subzim-boxm.XXXXXXXX.txt)"
-# Subscriber instructions
-BOXSFILE="$(mktemp /tmp/subzim-boxs.XXXXXXXX.txt)"
-# Persona creation instructions
-BOXPFILE="$(mktemp /tmp/subzim-boxp.XXXXXXXX.txt)"
-
-echo "" > "${BOXMFILE}"
-echo "" > "${BOXSFILE}"
-echo "" > "${BOXPFILE}"
-echo "" > "${PROFFILE}"
-
-echo "mfg / account $SUBSCRIBER $PERMISSIONS" >> "${BOXMFILE}"
-echo "mfg /Inbox account $SUBSCRIBER $PERMISSIONS" >> "${BOXMFILE}"
-echo "mfg /Drafts account $SUBSCRIBER $PERMISSIONS" >> "${BOXMFILE}"
-echo "mfg /Sent account $SUBSCRIBER $PERMISSIONS" >> "${BOXMFILE}"
-echo "mfg /Junk account $SUBSCRIBER $PERMISSIONS" >> "${BOXMFILE}"
-echo "cm /$MAILBOX $MAILBOX /" >> "${BOXSFILE}"
-
-/opt/zimbra/bin/zmmailbox -z -m $MAILBOX < "${BOXMFILE}"
-/opt/zimbra/bin/zmmailbox -z -m $SUBSCRIBER < "${BOXSFILE}"
-
-if [[ "$DO_PERSONAS" == 'N' || "$DO_PERSONAS" == 'n' ]];
-then
-   echo "Persona creation/deletion skipped per user request."
-else
-   # Get mountpoint id to be used in replies
-   MOUNTPOINTID=`/opt/zimbra/bin/zmmailbox -z -m $SUBSCRIBER getAllFolders | grep /$MAILBOX | awk '{print $1}'`
-   NAME=`/opt/zimbra/bin/zmprov ga $MAILBOX displayName|egrep '^displayName:'|sed -e 's/^displayName: //'`
-   echo "grr account $MAILBOX usr $SUBSCRIBER sendAs" >> "${PROFFILE}"
-   echo "deleteIdentity $SUBSCRIBER $PERSONA" >> "${PROFFILE}"
-   echo "createIdentity $SUBSCRIBER $PERSONA zimbraPrefFromAddress $MAILBOX zimbraPrefWhenSentToAddresses $MAILBOX zimbraPrefWhenSentToEnabled TRUE zimbraPrefFromDisplay \"$NAME\" zimbraPrefWhenInFoldersEnabled TRUE zimbraPrefWhenInFolderIds $MOUNTPOINTID" >> "${PROFFILE}"
-   echo "dofrl \"$PERSONA.sent\"" >> "${BOXPFILE}"
-   echo "aofrl \"$PERSONA.sent\" active any address \"from\" all contains \"$MAILBOX\" fileinto \"$MAILBOX/Sent\" mark read stop"  >> "${BOXPFILE}"
-   /opt/zimbra/bin/zmmailbox -z -m $SUBSCRIBER < "${BOXPFILE}"
-   /opt/zimbra/bin/zmprov < "${PROFFILE}"
-fi
-
-rm -f "${BOXMFILE}"
-rm -f "${BOXSFILE}"
-rm -f "${BOXPFILE}"
-rm -f "${PROFFILE}"
+echo "Compartilhamento concluído!"

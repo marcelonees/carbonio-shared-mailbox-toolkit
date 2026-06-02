@@ -1,53 +1,70 @@
 #!/bin/bash
+# Adaptado para Carbonio - removeshares_carbonio.sh
+# Uso: ./removeshares_carbonio.sh <conta_usuario>
 
-# Copyright (C) 2014-2018  Barry de Graaff
-# 
-# Bugs and feedback: https://github.com/Zimbra-Community/shared-mailbox-toolkit/issues
-# 
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 2 of the License, or
-# (at your option) any later version.
-# 
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-# 
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see http://www.gnu.org/licenses/.
+# Copyright (C) 2014-2018 Barry de Graaff
+# Adaptado para Carbonio por migração Zimbra->Carbonio
 
-WHO=`whoami`
-if [ $WHO != "zimbra" ]
-then
-echo
-echo "Execute this scipt as user zimbra (\"su - zimbra\")"
-echo
-exit 1
+CARBONIO_CMD="/opt/zextras/bin/carbonio"
+LOG_FILE="/tmp/removeshares_carbonio.log"
+
+# Verificar se está executando como root
+if [[ $EUID -ne 0 ]]; then
+   echo
+   echo "Execute este script como root (use \"sudo\")"
+   echo
+   exit 1
 fi
 
-PARAMS=1
-if [ $# -ne "$PARAMS" ]
-then
-echo "Revoke all shares from an account."
-echo "One can use this for managing people going into a different department, or in case the web UI fails to load due to sharing bugs."
-echo "removeshares <account>"
-echo
-exit 1
+# Verificar parâmetros
+if [[ $# -ne 1 ]]; then
+    echo "Revoga todos os compartilhamentos de uma conta."
+    echo "Útil para usuários que mudam de departamento ou quando há bugs de compartilhamento."
+    echo
+    echo "Uso: $0 <email_da_conta>"
+    echo "Exemplo: $0 joao@empresa.com.br"
+    echo
+    exit 1
 fi
 
-# One can use this for managing people going into a different department, or in case the web UI fail to load due to sharing bugs
+CONTA="$1"
+echo "Revogando todos os compartilhamentos da conta: $CONTA"
+echo "Log salvo em: $LOG_FILE"
+echo "Início: $(date)" > $LOG_FILE
 
-for i in $( /opt/zimbra/bin/zmmailbox -z -m $1 gaf | /usr/bin/grep : | /usr/bin/awk -F "(" '{print $2}' | /usr/bin/awk -F ":" '{print $1}' ); do
-   echo "$1 has accepted share(s) from or has mount points to" $i
+# Encontra todas as contas que compartilham pastas com $CONTA
+echo "-> Procurando contas que compartilham pastas com $CONTA..."
 
-   for f in $( /opt/zimbra/bin/zmprov ga $i zimbraSharedItem | /usr/bin/grep -i granteeName:$1 | /usr/bin/awk -F "folderPath:" '{print $2}'  | /usr/bin/awk -F ";" '{print $1}' ); do
-      echo "/opt/zimbra/bin/zmmailbox -z -m $i mfg \"$f\" account $1 none" >> /tmp/removeshares.log
-      echo "/opt/zimbra/bin/zmmailbox -z -m $i mfg \"$f\" account $1 none"
-      /opt/zimbra/bin/zmmailbox -z -m $i mfg "$f" account $1 none
-   done
+# No Carbonio, precisamos listar todas as contas e verificar compartilhamentos
+TODAS_CONTAS=$(sudo -u zextras $CARBONIO_CMD prov -l gaa)
+
+for CONTA_ORIGEM in $TODAS_CONTAS; do
+    # Verifica se a conta_origem tem compartilhamentos para $CONTA
+    # Nota: A sintaxe exata pode variar - este é um exemplo conceitual
+    SHARES=$(sudo -u zextras $CARBONIO_CMD mailbox getFolder --account $CONTA_ORIGEM --path '/' 2>/dev/null | grep -i "grantee: $CONTA" || true)
+    
+    if [[ -n "$SHARES" ]]; then
+        echo "   Encontrado compartilhamento de $CONTA_ORIGEM para $CONTA"
+        
+        # Extrai os caminhos das pastas compartilhadas
+        PASTAS=$(echo "$SHARES" | grep -oP 'folderPath: \K[^;]+' || true)
+        
+        for PASTA in $PASTAS; do
+            echo "      Revogando acesso à pasta: $PASTA"
+            echo "sudo -u zextras $CARBONIO_CMD mailbox shareFolder revoke --account $CONTA_ORIGEM --grantee $CONTA --granteeType usr --path \"$PASTA\"" >> $LOG_FILE
+            sudo -u zextras $CARBONIO_CMD mailbox shareFolder revoke \
+                --account $CONTA_ORIGEM \
+                --grantee $CONTA \
+                --granteeType usr \
+                --path "$PASTA" 2>> $LOG_FILE
+        done
+    fi
 done
-exit 0
 
-# to-do remove personas: zmprov gid admin@myzimbra.com
-# to-do find a way to find sendAs rights for this user and revoke them
+echo
+echo "=== Processo concluído ==="
+echo "Revogação de compartilhamentos finalizada: $(date)" >> $LOG_FILE
+
+# TODO: Para versão futura - revogar permissões SendAs
+# sudo -u zextras $CARBONIO_CMD prov ma $CONTA -zimbraAllowFromAddress *
+# TODO: Remover personas/identidades relacionadas

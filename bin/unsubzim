@@ -1,82 +1,28 @@
 #!/bin/bash
+# Adaptado para Carbonio - unsubzim_carbonio.sh
 
-# Copyright (C) 2014-2018  Barry de Graaff
-# 
-# Bugs and feedback: https://github.com/Zimbra-Community/shared-mailbox-toolkit/issues
-# 
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 2 of the License, or
-# (at your option) any later version.
-# 
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-# 
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see http://www.gnu.org/licenses/.
+CARBONIO_CMD="/opt/zextras/bin/carbonio"
 
-WHO=`whoami`
-if [ $WHO != "zimbra" ]
-then
-echo
-echo "Execute this scipt as user zimbra (\"su - zimbra\")"
-echo
-exit 1
+CONTA_ORIGEM="$1"
+CONTA_DESTINO="$2"
+
+if [[ -z "$CONTA_ORIGEM" || -z "$CONTA_DESTINO" ]]; then
+    echo "Uso: $0 <conta_origem@dominio.com> <conta_destino@dominio.com>"
+    exit 1
 fi
 
-PARAMS=2
-if [ $# -ne 2 ] && [ $# -ne 3 ] && [ $# -ne 4 ]
-then
-echo ""
-echo "Revoke share created by subzim command (revoke root share)."
-echo "Basic usage: unsubzim employee@example.com salesdept@example.com"
-echo ""
-echo "Optional 3rd parameter:"
-echo "To skip configuring sendAs (persona and filter) set 3rd param to: N"
-echo "Default: sendAs, persona and filter are removed"
-echo ""
-echo "4th parameter: not implemented - always: none"
-exit 1
-fi
+echo "Revogando compartilhamento de $CONTA_ORIGEM para $CONTA_DESTINO..."
 
-SUBSCRIBER=$1
-MAILBOX=$2
-DO_PERSONAS=$3
-PERSONA_OLD="${MAILBOX%@*}.persona"
-PERSONA="${MAILBOX}.persona"
+# Revogar permissão SendAs
+echo "-> Revogando permissão SendAs..."
+sudo -u zextras $CARBONIO_CMD prov ma $CONTA_DESTINO -zimbraAllowFromAddress $CONTA_ORIGEM
 
-PROFFILE="$(mktemp /tmp/unsubzim-prof.XXXXXXXX.txt)"
-BOXMFILE="$(mktemp /tmp/unsubzim-boxm.XXXXXXXX.txt)"
-BOXSFILE="$(mktemp /tmp/unsubzim-boxs.XXXXXXXX.txt)"
+# Revogar o compartilhamento da pasta raiz
+echo "-> Revogando compartilhamento da pasta / ..."
+sudo -u zextras $CARBONIO_CMD mailbox shareFolder revoke \
+    --account $CONTA_ORIGEM \
+    --grantee $CONTA_DESTINO \
+    --granteeType usr \
+    --path '/'
 
-echo "" > "${BOXMFILE}"
-echo "" > "${BOXSFILE}"
-echo "" > "${PROFFILE}"
-
-echo "mfg / account $SUBSCRIBER none" >> "${BOXMFILE}"
-echo "mfg /Inbox account $SUBSCRIBER none" >> "${BOXMFILE}"
-echo "mfg /Drafts account $SUBSCRIBER none" >> "${BOXMFILE}"
-echo "mfg /Sent account $SUBSCRIBER none" >> "${BOXMFILE}"
-echo "mfg /Junk account $SUBSCRIBER none" >> "${BOXMFILE}"
-
-if [[ "$DO_PERSONAS" == 'N' || "$DO_PERSONAS" == 'n' ]];
-then
-   echo "Persona creation/deletion skipped per user request."
-else
-   echo "rvr account $MAILBOX usr $SUBSCRIBER sendAs" >> "${PROFFILE}"
-   echo "deleteIdentity $SUBSCRIBER $PERSONA" >> "${PROFFILE}"
-   echo "dofrl \"$PERSONA.sent\"" >> "${BOXSFILE}"
-
-   echo "deleteIdentity $SUBSCRIBER $PERSONA_OLD" >> "${PROFFILE}"
-   echo "dofrl \"$PERSONA_OLD.sent\"" >> "${BOXSFILE}"
-fi
-
-/opt/zimbra/bin/zmmailbox -z -m $MAILBOX < "${BOXMFILE}"
-/opt/zimbra/bin/zmmailbox -z -m $SUBSCRIBER < "${BOXSFILE}"
-/opt/zimbra/bin/zmprov < "${PROFFILE}"
-
-rm -f "${BOXMFILE}"
-rm -f "${BOXSFILE}"
-rm -f "${PROFFILE}"
+echo "Revogação concluída!"
